@@ -21,6 +21,12 @@ alias gld='git log --topo-order --graph --pretty=format:"%C(auto)%h | %C(white)%
 
 autoload -Uz zmv
 
+# Hyperlink file names in ls output (GNU ls only), so that a terminal can open
+# them on click: kitty previews them, see config/kitty/open-actions.conf.
+if ls --hyperlink=auto -d / &> /dev/null; then
+  alias ls="${aliases[ls]:-ls} --hyperlink=auto"
+fi
+
 alias pacclean='sudo paccache -vrk2 && sudo paccache -vruk0 && pacaur -Sac --noconfirm'
 
 # Import local configuration

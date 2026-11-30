@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+# Preview a file in the current terminal, meant to run in a kitty overlay.
+#
+# Started by the kitty_mod+p>p mapping in kitty.conf (pick a path on screen)
+# and by open-actions.conf (open a hyperlinked file). Images, PDFs and videos
+# are drawn with the kitty graphics protocol; text, directories and archives go
+# to a pager; anything else gets a short description.
+#
+# usage: kitty-preview [--line N] [--] PATH
+
+line=
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --line)
+      # kitty drops the value altogether when a link has no #fragment.
+      shift
+      if [[ $# -gt 0 && $1 != -- ]]; then line=$1; shift; fi
+      ;;
+    --) shift; break ;;
+    *) break ;;
+  esac
+done
+target=${1:-}
+target=${target/#\~/$HOME}
+
+hold() {
+  printf '\n\e[2m%s\e[0m' "${1:-Press any key to close}"
+  read -rsn1 _ </dev/tty
+}
+
+# Paths picked off the screen are often relative to a directory this overlay
+# knows nothing about: under tmux, kitty only sees the tmux client's directory.
+# Try the tmux panes that were used most recently as well.
+bases=("$PWD")
+if [[ $target != /* ]] && command -v tmux >/dev/null 2>&1; then
+  while IFS=$'\t' read -r _ dir; do
+    [[ -n $dir ]] && bases+=("$dir")
+  done < <(tmux list-clients -F '#{client_activity}	#{pane_current_path}' 2>/dev/null | sort -rn)
+fi
+
+f=
+for base in "${bases[@]}"; do
+  if [[ $target == /* ]]; then path=$target; else path=$base/$target; fi
+  if [[ -e $path ]]; then
+    f=$path
+    break
+  fi
+done
+
+if [[ -z $target || -z $f ]]; then
+  printf 'kitty-preview: no such file: %s\n' "$target"
+  hold
+  exit 1
+fi
+[[ $line =~ ^[0-9]+$ ]] || line=
+
+printf '\e]2;%s\a' "preview: ${f##*/}"
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/kitty-preview.XXXXXX") || exit 1
+trap 'rm -rf "$tmp"' EXIT
+
+# draw IMAGE CAPTION: caption on the first row, image scaled into the rest.
+draw() {
+  local size rows cols
+  size=$(stty size </dev/tty 2>/dev/null)
+  [[ $size =~ ^[1-9][0-9]*\ [1-9][0-9]*$ ]] || size='24 80'
+  rows=${size% *} cols=${size#* }
+  [[ $rows -gt 1 ]] || rows=2
+  printf '\e[?25l\e[2J\e[H\e[2m%s\e[0m' "${2:0:cols}"
+  kitten icat --stdin=no --place "${cols}x$((rows - 1))@0x1" -- "$1"
+}
+
+show_info() {
+  printf '%s\n\n' "$f"
+  ls -ldh -- "$f"
+  printf '\n%s\n' "$(file -Lb -- "$f")"
+  if [[ -f $f && -s $f ]] && command -v hexdump >/dev/null 2>&1; then
+    printf '\n'
+    hexdump -C -n 256 -- "$f"
+  fi
+  hold
+}
+
+show_image() {
+  draw "$f" "${f##*/}  ·  any key: close" || { show_info; return; }
+  read -rsn1 _ </dev/tty
+}
+
+show_pdf() {
+  command -v pdftoppm >/dev/null 2>&1 || { show_info; return; }
+  local pages page=1 key
+  pages=$(pdfinfo -- "$f" 2>/dev/null | awk '/^Pages:/ { print $2 }')
+  [[ $pages =~ ^[0-9]+$ ]] || pages=1
+  while :; do
+    pdftoppm -f "$page" -l "$page" -r 110 -png -singlefile -- "$f" "$tmp/page" 2>/dev/null \
+      || { show_info; return; }
+    draw "$tmp/page.png" "${f##*/}  ·  page $page/$pages  ·  n/p: turn page  ·  any other key: close" \
+      || { show_info; return; }
+    IFS= read -rsn1 key </dev/tty
+    case $key in
+      n|j|' ') [[ $page -lt $pages ]] && page=$((page + 1)) ;;
+      p|k) [[ $page -gt 1 ]] && page=$((page - 1)) ;;
+      *) return ;;
+    esac
+  done
+}
+
+show_video() {
+  command -v ffmpeg >/dev/null 2>&1 || { show_info; return; }
+  # A frame a few seconds in is usually more telling than the first one, but
+  # the clip may be shorter than that.
+  ffmpeg -v error -ss 3 -i "$f" -frames:v 1 -y "$tmp/frame.png" </dev/null 2>/dev/null
+  [[ -s $tmp/frame.png ]] \
+    || ffmpeg -v error -i "$f" -frames:v 1 -y "$tmp/frame.png" </dev/null 2>/dev/null
+  [[ -s $tmp/frame.png ]] || { show_info; return; }
+  draw "$tmp/frame.png" "${f##*/}  ·  video frame  ·  any key: close" || { show_info; return; }
+  read -rsn1 _ </dev/tty
+}
+
+show_text() {
+  if command -v bat >/dev/null 2>&1; then
+    bat --color=always --style=numbers,header ${line:+--highlight-line "$line"} -- "$f" \
+      | less -R ${line:+-j5 "+$line"}
+  else
+    less -RN ${line:+-j5 "+$line"} -- "$f"
+  fi
+}
+
+show_dir() {
+  # Hyperlinked names (GNU ls) can be clicked to preview them in turn.
+  { ls -lAh --color=always --group-directories-first --hyperlink=always -- "$f" 2>/dev/null \
+    || ls -lAh -- "$f"; } | less -R
+}
+
+show_archive() {
+  local listing
+  if command -v bsdtar >/dev/null 2>&1 && listing=$(bsdtar -tvf "$f" 2>/dev/null); then
+    printf '%s\n' "$listing" | less -R
+  else
+    show_info
+  fi
+}
+
+mime=$(file -Lb --mime-type -- "$f" 2>/dev/null)
+case $mime in
+  inode/directory) show_dir ;;
+  image/*) show_image ;;
+  application/pdf) show_pdf ;;
+  video/*) show_video ;;
+  application/zip|application/x-tar|application/gzip|application/x-xz|application/x-bzip2|application/zstd|application/x-7z-compressed|application/x-iso9660-image)
+    show_archive ;;
+  text/*) show_text ;;
+  *)
+    # JSON, XML, scripts and the like are not text/* but still read as text.
+    if [[ -s $f && $(file -Lb --mime-encoding -- "$f" 2>/dev/null) != binary ]]; then
+      show_text
+    else
+      show_info
+    fi
+    ;;
+esac

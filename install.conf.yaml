@@ -28,6 +28,9 @@
     ~/.config/alacritty:
       if: '[[ `uname` = Darwin ]] || ! grep -ri microsoft /proc/version'
       path: config/alacritty/
+    ~/.config/kitty:
+      if: '[[ `uname` = Darwin ]] || ! grep -ri microsoft /proc/version'
+      path: config/kitty/
     ~/.config/clangd:
       if: '[[ `uname` != Darwin ]] || ! grep -ri microsoft /proc/version'
       path: config/clangd/
