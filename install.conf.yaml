@@ -7,6 +7,7 @@
   '~',
   '~/.config',
   '~/.claude/skills',
+  '~/.claude/hooks',
   '~/.vim',
   '~/.local/share/applications'
 ]
@@ -77,6 +78,7 @@
     ~/.zpreztorc: zsh/zpreztorc
     ~/.zprezto: zsh/prezto
     ~/.claude/skills/vtk-gitlab-review: claude/skills/vtk-gitlab-review
+    ~/.claude/hooks/session_title.py: claude/hooks/session_title.py
 
 # Shell commands
 - shell:
@@ -87,6 +89,7 @@
     - [git submodule update --init --recursive, Installing submodules]
     - [git config --global include.path ~/.git/config, Global git config include]
     - [git config --global user.signingkey $(git config --get user.email), GPG signing key]
+    - [python3 claude/hooks/session_title.py --install, Register Claude session title hook]
     - ["[[ -f ~/.git/gitcookies ]] && git config --global http.cookiefile ~/.git/gitcookies || exit 0", Configure git http.cookiefile if present]
 
 # Neovim plugins
