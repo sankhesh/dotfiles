@@ -89,7 +89,10 @@
     - [git submodule update --init --recursive, Installing submodules]
     - [git config --global include.path ~/.git/config, Global git config include]
     - [git config --global user.signingkey $(git config --get user.email), GPG signing key]
-    - [python3 claude/hooks/session_title.py --install, Register Claude session title hook]
+    - command: python3 claude/hooks/session_title.py --install
+      stdout: true
+      stderr: true
+      description: Register Claude session title hook
     - ["[[ -f ~/.git/gitcookies ]] && git config --global http.cookiefile ~/.git/gitcookies || exit 0", Configure git http.cookiefile if present]
 
 # Neovim plugins

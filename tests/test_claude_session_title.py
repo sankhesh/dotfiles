@@ -1,7 +1,8 @@
 """Run with python3 -m unittest discover -s tests."""
 
 import json
-from pathlib import Path
+import os
+from pathlib import Path, PureWindowsPath
 import subprocess
 import sys
 import tempfile
@@ -28,6 +29,10 @@ class SessionTitleTests(unittest.TestCase):
     def test_outside_home(self):
         self.assertEqual(self.title("/tmp/x"), "box:/tmp/x")
         self.assertEqual(self.title("/"), "box:/")
+
+    def test_windows_separators(self):
+        cwd = PureWindowsPath("D:\\Projects\\dotfiles")
+        self.assertEqual(self.title(cwd), "box:D:/Projects/dotfiles")
 
     def run_hook(self, event):
         result = subprocess.run(
@@ -126,7 +131,31 @@ class SessionTitleTests(unittest.TestCase):
                     settings["hooks"][event],
                     [{"hooks": [{"type": "command", "command": "cmd"}]}],
                 )
-            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            if os.name != "nt":
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+    def test_install_copy_for_windows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / ".claude"
+            config.mkdir()
+            windows = "C:/Users/me/.claude"
+            self.assertTrue(session_title.install_copy(config, windows))
+            self.assertFalse(session_title.install_copy(config, windows))
+            copy = config / "hooks/session_title.py"
+            self.assertEqual(copy.read_bytes(), SCRIPT.read_bytes())
+            command = 'python "C:/Users/me/.claude/hooks/session_title.py"'
+            settings = json.loads((config / "settings.json").read_text())
+            for event in session_title.EVENTS:
+                self.assertEqual(
+                    settings["hooks"][event],
+                    [{"hooks": [{"type": "command", "command": command}]}],
+                )
+            # A changed hook is copied again without registering it twice.
+            copy.write_text("stale")
+            self.assertTrue(session_title.install_copy(config, windows))
+            self.assertEqual(copy.read_bytes(), SCRIPT.read_bytes())
+            settings = json.loads((config / "settings.json").read_text())
+            self.assertEqual(len(settings["hooks"]["SessionStart"]), 1)
 
 
 if __name__ == "__main__":

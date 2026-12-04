@@ -8,13 +8,15 @@ the first prompt until then.
 The title is what the Claude mobile app and claude.ai/code list for each
 session, so this makes the machine and directory visible there.
 
-Run with --install to register the hook in ~/.claude/settings.json.
+Run with --install to register the hook in ~/.claude/settings.json. Under WSL
+this also installs the hook for Claude Code on the Windows side.
 """
 
 import json
 import os
 from pathlib import Path
 import socket
+import subprocess
 import sys
 
 MAX_PARTS = 3
@@ -33,7 +35,7 @@ def session_title(cwd, home=None, host=None):
         parts = path.parts
     if len(parts) > MAX_PARTS:
         parts = ("…",) + parts[-(MAX_PARTS - 1):]
-    shown = "/".join(parts).replace("//", "/")
+    shown = "/".join(parts).replace("\\", "/").replace("//", "/")
     return f"{host}:{shown}"
 
 
@@ -95,7 +97,8 @@ def new_title(event, host=None):
 
 def run_hook():
     try:
-        event = json.load(sys.stdin)
+        # Claude sends UTF-8, which is not Python's default for stdin on Windows.
+        event = json.loads(sys.stdin.buffer.read())
     except ValueError:
         event = {}
     title = new_title(event)
@@ -116,7 +119,7 @@ def install(settings_path, command):
     settings_path = Path(settings_path)
     settings = {}
     if settings_path.exists():
-        settings = json.loads(settings_path.read_text())
+        settings = json.loads(settings_path.read_text(encoding="utf-8"))
     changed = False
     for event in EVENTS:
         groups = settings.setdefault("hooks", {}).setdefault(event, [])
@@ -132,19 +135,75 @@ def install(settings_path, command):
         return False
     settings_path.parent.mkdir(parents=True, exist_ok=True)
     temporary = settings_path.with_name(settings_path.name + ".tmp")
-    temporary.write_text(json.dumps(settings, indent=2) + "\n")
+    temporary.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
     if settings_path.exists():
         temporary.chmod(settings_path.stat().st_mode & 0o777)
     temporary.replace(settings_path)
     return True
 
 
+def windows_claude_dir():
+    """Claude's config directory on the Windows side of WSL.
+
+    Returns its WSL path and its Windows path, or None outside WSL and when
+    Windows has no Claude config directory.
+    """
+    try:
+        if "microsoft" not in Path("/proc/version").read_text().lower():
+            return None
+    except OSError:
+        return None
+
+    def output(*command):
+        result = subprocess.run(command, capture_output=True, text=True, check=True)
+        # cmd.exe warns ahead of its output when started in a WSL directory.
+        return result.stdout.strip().splitlines()[-1].strip()
+
+    profile = output("cmd.exe", "/d", "/c", "echo %USERPROFILE%")
+    config = Path(output("wslpath", "-u", profile)) / ".claude"
+    if not config.is_dir():
+        return None
+    return config, output("wslpath", "-m", str(config))
+
+
+def install_copy(config, windows_config, source=__file__):
+    """Install the hook for Claude Code on Windows from WSL.
+
+    Windows cannot follow a WSL symlink, so the hook is copied, and the command
+    names it by its Windows path so it runs from either Git Bash or PowerShell.
+    """
+    source = Path(source)
+    target = Path(config) / "hooks" / source.name
+    content = source.read_bytes()
+    copied = not target.is_file() or target.read_bytes() != content
+    if copied:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(content)
+    command = f'python "{windows_config}/hooks/{source.name}"'
+    return install(Path(config) / "settings.json", command) or copied
+
+
+def main():
+    config = Path(os.environ.get("CLAUDE_CONFIG_DIR", Path.home() / ".claude"))
+    added = install(
+        config / "settings.json", "python3 ~/.claude/hooks/session_title.py"
+    )
+    print("Registered" if added else "Already registered", "session title hook")
+    try:
+        windows = windows_claude_dir()
+    except (OSError, IndexError, subprocess.CalledProcessError) as error:
+        sys.exit(f"Could not find the Windows Claude config from WSL: {error}")
+    if windows:
+        updated = install_copy(*windows)
+        print(
+            "Installed" if updated else "Already installed",
+            "session title hook for Windows in",
+            windows[1],
+        )
+
+
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--install"]:
-        config = Path(os.environ.get("CLAUDE_CONFIG_DIR", Path.home() / ".claude"))
-        added = install(
-            config / "settings.json", "python3 ~/.claude/hooks/session_title.py"
-        )
-        print("Registered" if added else "Already registered", "session title hook")
+        main()
     else:
         run_hook()
