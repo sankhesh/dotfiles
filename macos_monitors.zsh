@@ -7,6 +7,7 @@ function usage {
   echo -e "\t-l|--lg : Switch to LG monitor configuration."
   echo -e "\t-s|--samsung \t: Switch to Samsung monitor configuration."
   echo -e "\t-t|--toggle \t: Switch to the other monitor and turn this one off."
+  echo -e "\t-r|--restore \t: Turn every monitor back on."
   echo -e "\t-h|--help \t: Print this message and exit."
 }
 
@@ -52,9 +53,9 @@ function switch_display {
 }
 
 # if no argument provided, print usage and exit
-zparseopts -D -E -F - l=lg -lg=lg s=samsung -samsung=samsung t=toggle -toggle=toggle h=help -help=help ||
+zparseopts -D -E -F - l=lg -lg=lg s=samsung -samsung=samsung t=toggle -toggle=toggle r=restore -restore=restore h=help -help=help ||
   usage $0
-echo "Found: " $help $lg $samsung $toggle
+echo "Found: " $help $lg $samsung $toggle $restore
 if [[ ! -z $help ]] ; then
   usage $0
   exit 0
@@ -67,6 +68,10 @@ elif [[ ! -z $samsung ]] ; then
 elif [[ ! -z $toggle ]] ; then
   echo "Switching to the other monitor..."
   python3 $script_dir/macos_toggle_display.py
+  exit $?
+elif [[ ! -z $restore ]] ; then
+  echo "Turning every monitor back on..."
+  python3 $script_dir/macos_toggle_display.py --restore
   exit $?
 else
   exit 1
