@@ -15,6 +15,11 @@ changing it. On macOS, it detects `pinentry-mac` in `PATH` and adds its path
 as `pinentry-program`. The config is written to `$GNUPGHOME/gpg-agent.conf`,
 or `~/.gnupg/gpg-agent.conf` when `GNUPGHOME` is unset.
 
+Install personal agent skills by running `scripts/install-skills.sh` from your
+ai-workspace checkout, or `scripts/install-skills.ps1` on native Windows. This
+also migrates Claude's old `vtk-gitlab-review` link.
+[Shared skill installation](https://github.com/sankhesh/ai-workspace#install-shared-skills-on-each-machine)
+
 ## VIM setup
 
 This setup assumes that VIM 7.0 or greater is installed on the system.

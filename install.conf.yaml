@@ -6,7 +6,6 @@
 - clean: [
   '~',
   '~/.config',
-  '~/.claude/skills',
   '~/.claude/hooks',
   '~/.vim',
   '~/.local/share/applications'
@@ -77,7 +76,6 @@
     ~/.zshrc: zsh/zshrc
     ~/.zpreztorc: zsh/zpreztorc
     ~/.zprezto: zsh/prezto
-    ~/.claude/skills/vtk-gitlab-review: claude/skills/vtk-gitlab-review
     ~/.claude/hooks/session_title.py: claude/hooks/session_title.py
 
 # Shell commands

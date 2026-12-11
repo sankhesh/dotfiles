@@ -12,6 +12,20 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "dotbot/lib/pyyaml/lib"))
+import yaml  # noqa: E402 -- use Dotbot's bundled PyYAML
+
+
+class DotbotConfigTests(unittest.TestCase):
+    def test_workspace_manages_claude_skill_links(self):
+        config = yaml.safe_load((ROOT / "install.conf.yaml").read_text())
+        for task in config:
+            for action in ("link", "clean"):
+                for target in task.get(action, ()):
+                    self.assertFalse(
+                        Path(target).is_relative_to("~/.claude/skills"),
+                        f"Dotbot {action} includes {target}",
+                    )
 
 
 class PythonPackagesTests(unittest.TestCase):
