@@ -77,6 +77,8 @@
     ~/.zpreztorc: zsh/zpreztorc
     ~/.zprezto: zsh/prezto
     ~/.claude/hooks/session_title.py: claude/hooks/session_title.py
+    ~/.local/bin/claude-work: claude/bin/claude-account
+    ~/.local/bin/claude-personal: claude/bin/claude-account
 
 # Shell commands
 - shell:

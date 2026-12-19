@@ -1,0 +1,63 @@
+#!/bin/sh
+# Run Claude Code as one of several accounts, chosen by the name this script is
+# invoked as: claude-work or claude-personal.
+#
+# claude-work uses the default configuration in ~/.claude. Any other account
+# gets its own ~/.claude-<account> through CLAUDE_CONFIG_DIR, so it keeps a
+# separate login, history, sessions and project memory. Its settings,
+# instructions, keybindings, hooks, skills and plugins are symlinks into
+# ~/.claude, refreshed on every launch so new skills appear in all accounts.
+# Content Claude Code syncs from an account or organization is never shared.
+set -eu
+
+account=${0##*/}
+account=${account#claude-}
+primary="$HOME/.claude"
+
+case $account in
+  work)
+    unset CLAUDE_CONFIG_DIR
+    exec claude "$@"
+    ;;
+  "" | account | .* | "${0##*/}")
+    echo "claude-account: invoke as claude-<account>, e.g. claude-personal" >&2
+    exit 2
+    ;;
+esac
+
+config="$HOME/.claude-$account"
+
+# Link source to target unless target already exists (as a file, a directory
+# or a link, even a dangling one) so that nothing local is ever overwritten.
+share() {
+  if [ -e "$1" ] && [ ! -e "$2" ] && [ ! -L "$2" ]; then
+    ln -s "$1" "$2"
+  fi
+}
+
+# Share each entry of a directory separately, skipping the names given.
+share_entries() {
+  directory=$1
+  shift
+  [ -d "$primary/$directory" ] || return 0
+  mkdir -p "$config/$directory"
+  for source in "$primary/$directory"/* "$primary/$directory"/.[!.]*; do
+    name=${source##*/}
+    for skipped in "$@"; do
+      [ "$name" = "$skipped" ] && continue 2
+    done
+    share "$source" "$config/$directory/$name"
+  done
+}
+
+mkdir -p "$config"
+chmod 700 "$config"
+for name in CLAUDE.md settings.json keybindings.json hooks agents commands \
+  output-styles; do
+  share "$primary/$name" "$config/$name"
+done
+share_entries skills synced .trash
+share_entries plugins synced store .trash
+
+export CLAUDE_CONFIG_DIR="$config"
+exec claude "$@"

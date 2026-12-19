@@ -20,6 +20,22 @@ ai-workspace checkout, or `scripts/install-skills.ps1` on native Windows. This
 also migrates Claude's old `vtk-gitlab-review` link.
 [Shared skill installation](https://github.com/sankhesh/ai-workspace#install-shared-skills-on-each-machine)
 
+## Claude Code accounts
+
+The installer links `claude-work` and `claude-personal` into `~/.local/bin`,
+which must be on `PATH`. Each runs Claude Code under its own account, so log in
+once in each with `/login`.
+
+`claude-work` uses the default configuration in `~/.claude`, the same one
+plain `claude` uses. `claude-personal` keeps its login, history, sessions and
+project memory in `~/.claude-personal`. On every launch it links the shared
+`settings.json`, `CLAUDE.md`, keybindings, hooks, skills and plugins from
+`~/.claude`. It never shares what Claude Code syncs from an account or
+organization (`skills/synced`, `plugins/synced`, `plugins/store`). It also
+never replaces a file already in `~/.claude-personal`. To use a
+personal-only setting, replace that link with a regular file. To add another
+account, link `claude/bin/claude-account` as `claude-<name>`.
+
 ## VIM setup
 
 This setup assumes that VIM 7.0 or greater is installed on the system.
